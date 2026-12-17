@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OTC TEST Mode Program Number</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2330; --muted: #5d6675;
+    --line: #dfe3ea; --accent: #0b5cad; --accent-soft: #e7f0fa; --err: #b3261e; --on-accent: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b2029; --text: #e8ebf0; --muted: #9aa3b2;
+      --line: #2c3340; --accent: #6aa9ec; --accent-soft: #1d2b3c; --err: #f2948c; --on-accent: #0d1b2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 460px; margin: 0 auto; padding: 20px 16px 32px; }
+  h1 { font-size: 1.2rem; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: .88rem; margin: 0 0 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  label:first-child { margin-top: 0; }
+  select, input {
+    width: 100%; font: inherit; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    min-height: 44px;
+  }
+  .result { background: var(--accent-soft); border-color: transparent; }
+  .result .label { font-size: .85rem; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .number {
+    font-size: 2.6rem; font-weight: 700; color: var(--accent);
+    font-variant-numeric: tabular-nums; letter-spacing: .5px;
+  }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 8px;
+    padding: 10px 18px; min-height: 44px; cursor: pointer;
+    background: var(--accent); color: var(--on-accent);
+  }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .binary { font-family: ui-monospace, Consolas, monospace; font-size: 1.05rem; margin-top: 4px; }
+  .hint { color: var(--muted); font-size: .82rem; margin-top: 8px; }
+  .decode-row { display: flex; gap: 8px; }
+  .decode-row input { flex: 1; }
+  #decodeMsg { margin-top: 8px; font-size: .9rem; min-height: 1.3em; }
+  #decodeMsg.err { color: var(--err); }
+</style>
+</head>
+<body>
+<main>
+  <h1>OTC TEST Mode Program Number</h1>
+  <p class="sub">FANUC CRX + OTC/DAIHEN welder &middot; Weld Mode #999 (TEST MODE)</p>
+
+  <section class="card">
+    <label for="material">Wire type (material)</label>
+    <select id="material"></select>
+    <label for="diameter">Wire diameter</label>
+    <select id="diameter"></select>
+    <label for="gas">Shielding gas</label>
+    <select id="gas"></select>
+    <label for="method">Welding method (mode)</label>
+    <select id="method"></select>
+  </section>
+
+  <section class="card result" aria-live="polite">
+    <div class="label">Program Number (enter on pendant)</div>
+    <div class="row">
+      <div class="number" id="decimal">-</div>
+      <button id="copyBtn" type="button">Copy</button>
+    </div>
+    <div class="label" style="margin-top:8px">Binary (Dia | Material | Gas | Method | 01)</div>
+    <div class="binary" id="binary">-</div>
+  </section>
+
+  <section class="card">
+    <label for="decodeInput">Decode an existing program number</label>
+    <div class="decode-row">
+      <input id="decodeInput" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 12293">
+      <button id="decodeBtn" class="secondary" type="button">Decode</button>
+    </div>
+    <div id="decodeMsg"></div>
+    <div class="hint">Not every combination is a process your power supply supports.
+      Check the welder before running.</div>
+  </section>
+</main>
+
+<script src="otc-program-number.js"></script>
+<script>
+(function () {
+  var P = window.OTCProgramNumber;
+  var fields = [
+    ["material", P.MATERIALS, "Steel"],
+    ["diameter", P.DIAMETERS, "1.2 mm"],
+    ["gas", P.GASES, "80% Ar / 20% CO2"],
+    ["method", P.METHODS, "DC Pulse"]
+  ];
+  var el = function (id) { return document.getElementById(id); };
+
+  fields.forEach(function (f) {
+    var sel = el(f[0]);
+    f[1].forEach(function (opt) {
+      var o = document.createElement("option");
+      o.value = o.textContent = opt[0];
+      sel.appendChild(o);
+    });
+    sel.value = f[2];
+    sel.addEventListener("change", update);
+  });
+
+  function update() {
+    var r = P.encode(el("diameter").value, el("material").value,
+                     el("gas").value, el("method").value);
+    el("decimal").textContent = r.decimal;
+    el("binary").textContent = r.binary;
+  }
+
+  el("copyBtn").addEventListener("click", function () {
+    var text = el("decimal").textContent, btn = this;
+    var done = function () {
+      btn.textContent = "Copied";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1200);
+    };
+    if (window.AndroidBridge) {          // running inside the Android app
+      window.AndroidBridge.copy(text); done();
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      var t = document.createElement("textarea");
+      t.value = text; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) {}
+      document.body.removeChild(t);
+    }
+  });
+
+  function doDecode() {
+    var msg = el("decodeMsg"), text = el("decodeInput").value.trim();
+    msg.className = "";
+    if (!/^\d+$/.test(text)) {
+      msg.className = "err"; msg.textContent = "Enter a whole number, e.g. 12293.";
+      return;
+    }
+    try {
+      var r = P.decode(parseInt(text, 10));
+      ["diameter", "material", "gas", "method"].forEach(function (k) { el(k).value = r[k]; });
+      update();
+      msg.textContent = r.decimal + " = " + r.material + ", " + r.diameter + ", " +
+                        r.gas + ", " + r.method;
+    } catch (e) {
+      msg.className = "err"; msg.textContent = e.message;
+    }
+  }
+  el("decodeBtn").addEventListener("click", doDecode);
+  el("decodeInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") doDecode();
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
